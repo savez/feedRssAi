@@ -1,0 +1,88 @@
+// ===========================================
+// Prisma Schema - FeedRSS AI Database
+// ===========================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Feed RSS configurati
+model Feed {
+  id          String   @id @default(cuid())
+  url         String   @unique
+  name        String
+  description String?
+  category    String?  // Categoria assegnata dall'AI
+  isActive    Boolean  @default(true)
+  lastFetched DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  news        News[]
+}
+
+// News estratte dai feed
+model News {
+  id              String   @id @default(cuid())
+  feedId          String
+  feed            Feed     @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  
+  title           String
+  link            String   @unique
+  description     String?  // Descrizione originale dal feed
+  content         String?  // Contenuto scrappato dalla pagina
+  author          String?
+  publishedAt     DateTime?
+  
+  // Campi AI
+  summary         String?  // Riassunto generato da LLM
+  category        String?  // Categoria assegnata da AI (DevOps, Security, Cloud, etc.)
+  relevanceScore  Float?   // Score 0-1 per priorità nelle top news
+  isTopNews       Boolean  @default(false)
+  
+  // Metadata
+  scrapedAt       DateTime?
+  summarizedAt    DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([publishedAt])
+  @@index([category])
+  @@index([relevanceScore])
+  @@index([isTopNews])
+}
+
+// Analisi giornaliere
+model AnalysisRun {
+  id            String   @id @default(cuid())
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  status        AnalysisStatus @default(RUNNING)
+  
+  // Statistiche
+  feedsProcessed  Int @default(0)
+  newsFound       Int @default(0)
+  newsSummarized  Int @default(0)
+  
+  // TLDR giornaliero
+  tldrSummary     String?  // Mega riassunto delle top 5 news
+  
+  // Errori
+  errorMessage    String?
+  
+  createdAt       DateTime @default(now())
+  
+  @@index([startedAt])
+  @@index([status])
+}
+
+enum AnalysisStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}

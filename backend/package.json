@@ -1,0 +1,43 @@
+{
+  "name": "feedrss-ai-backend",
+  "version": "1.0.0",
+  "description": "Backend API per FeedRSS AI - Aggregatore news con riassunti AI",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["rss", "ai", "news", "summarizer", "ollama"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@prisma/client": "^5.8.0",
+    "chromadb": "^1.7.0",
+    "@fastify/cors": "^9.0.1",
+    "@fastify/static": "^7.0.1",
+    "fastify": "^4.25.2",
+    "node-cron": "^3.0.3",
+    "playwright": "^1.41.0",
+    "rss-parser": "^3.13.0",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.6",
+    "@types/node-cron": "^3.0.11",
+    "@typescript-eslint/eslint-plugin": "^6.18.0",
+    "@typescript-eslint/parser": "^6.18.0",
+    "eslint": "^8.56.0",
+    "prisma": "^5.8.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

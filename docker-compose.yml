@@ -1,0 +1,143 @@
+version: '3.8'
+
+services:
+  # ===========================================
+  # PostgreSQL - Database relazionale
+  # ===========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: feedrss-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-feedrss}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-feedrss_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-feedrss_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    networks:
+      - feedrss-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-feedrss} -d ${POSTGRES_DB:-feedrss_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================
+  # ChromaDB - Vector Database
+  # ===========================================
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: feedrss-chromadb
+    restart: unless-stopped
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    volumes:
+      - chromadb_data:/chroma/chroma
+    ports:
+      - "${CHROMADB_PORT:-8000}:8000"
+    networks:
+      - feedrss-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================
+  # Ollama - LLM Server
+  # ===========================================
+  ollama:
+    image: ollama/ollama:latest
+    container_name: feedrss-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+      - ./scripts:/scripts
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    networks:
+      - feedrss-network
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ===========================================
+  # Backend - Fastify API Server
+  # ===========================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: feedrss-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 8080
+      # Database
+      DATABASE_URL: postgresql://${POSTGRES_USER:-feedrss}:${POSTGRES_PASSWORD:-feedrss_secret}@postgres:5432/${POSTGRES_DB:-feedrss_db}
+      # ChromaDB
+      CHROMADB_URL: http://chromadb:8000
+      # Ollama
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-phi3:mini}
+      # Scheduler
+      CRON_SCHEDULE: ${CRON_SCHEDULE:-0 8 * * *}
+      TZ: ${TZ:-Europe/Rome}
+    volumes:
+      - ./backend/feeds.json:/app/feeds.json
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    networks:
+      - feedrss-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chromadb:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
+  # ===========================================
+  # Frontend - Vue.js App
+  # ===========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: feedrss-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:${BACKEND_PORT:-8080}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    networks:
+      - feedrss-network
+    depends_on:
+      - backend
+
+# ===========================================
+# Networks
+# ===========================================
+networks:
+  feedrss-network:
+    driver: bridge
+
+# ===========================================
+# Volumes
+# ===========================================
+volumes:
+  postgres_data:
+    name: feedrss-postgres-data
+  chromadb_data:
+    name: feedrss-chromadb-data
+  ollama_models:
+    name: feedrss-ollama-models
